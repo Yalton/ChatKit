@@ -37,7 +37,12 @@ public partial class TextChatManager : CanvasLayer
     public bool ClientUiEnabled => ProcessMode != ProcessModeEnum.Disabled;
 
 #nullable enable
-    public event Action<long, string, string>? MessageReceived;
+    // A Godot [Signal] rather than a C# event, so GDScript and the editor's
+    // connect panel can reach it. Godot's source generator emits a C# event of
+    // the same name and signature, so `chat.MessageReceived += handler` still
+    // compiles unchanged. No typed counterpart is needed — every parameter is
+    // already a primitive Godot can marshal.
+    [Signal] public delegate void MessageReceivedEventHandler(long peerId, string senderName, string text);
     private IChatContext? _context;
 #nullable restore
 
@@ -254,7 +259,7 @@ public partial class TextChatManager : CanvasLayer
 
     private void Append(long peerId, string name, string text)
     {
-        MessageReceived?.Invoke(peerId, name, text);
+        EmitSignal(SignalName.MessageReceived, peerId, name, text);
         if (!ClientUiEnabled || _log == null) return;
         _log.AppendText($"[color=#8fd3ff]{ChatPolicy.EscapeBbCode(name)}[/color]: " +
                         $"{ChatPolicy.EscapeBbCode(text)}\n");

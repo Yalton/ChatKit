@@ -47,12 +47,18 @@ string displayed = ChatPolicy.EscapeBbCode(safe);       // neutralise [ and ] so
 // The autoload half, once registered and given a context:
 TextChatManager.Instance.AttachContext(myContext);
 TextChatManager.Instance.SubmitText("hello");            // local UI or programmatic submit
-TextChatManager.Instance.MessageReceived += (peerId, name, text) => { /* ... */ };
+TextChatManager.Instance.MessageReceived += (peerId, name, text) => { /* ... */ };  // see below
 bool typing = TextChatManager.IsTyping;                   // true while the chat input has focus
 
 // Call when a match/session ends to close chat and lift gameplay-input suppression:
 TextChatManager.Instance.Close();
 ```
+
+`MessageReceived(long peerId, string senderName, string text)` is a Godot
+`[Signal]`, so GDScript and the editor's connect panel can reach it. Every
+parameter is a primitive Godot can marshal, so nothing is flattened and no
+typed C# counterpart is needed — Godot's source generator emits a C# event
+of the same name and signature, which is what the `+=` line above binds to.
 
 ## `IChatContext`
 
@@ -144,7 +150,7 @@ inline — far more than "the minimal slice" the `RpcSecurity` precedent calls
 for. It's dropped outright: `Append` no longer suppresses any message, so
 `ChatKit` delivers everything it accepts. **Muting is not covered by this
 module.** A consumer wanting it should filter in its own `MessageReceived`
-subscriber (for the event) and, if the built-in HUD's own log needs to
+subscriber and, if the built-in HUD's own log needs to
 respect it too, fork `Append` or add mute state as a host-side policy layered
 on top — this module doesn't provide a hook for it. Treat this as an
 explicit gap, not an oversight to assume is handled.
