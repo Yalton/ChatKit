@@ -149,6 +149,20 @@ respect it too, fork `Append` or add mute state as a host-side policy layered
 on top — this module doesn't provide a hook for it. Treat this as an
 explicit gap, not an oversight to assume is handled.
 
+**The inlined rate limiter has no eviction path.** `_rateWindows` (the
+`(peerId, action) -> (windowStart, count)` table `AllowMessage` reads and
+writes) is a duplicated slice of `RpcGuardKit.RpcRateLimiter` — see the
+provenance comment on `RequestMessage` — but the duplicate omits
+`RpcRateLimiter.Forget(peerId)`. This module owns no disconnect hook to call
+it from, so an entry is created for every peer that ever sends a chat message
+and is never removed: entries accumulate one per peer for the process
+lifetime. On a short-lived session this is noise; on a long-running dedicated
+server that never restarts, it is a slow, unbounded memory leak proportional
+to total distinct peers seen across the server's lifetime, not concurrent
+peers. A host that cares should evict on its own disconnect signal (e.g. by
+forking `AllowMessage`/`_rateWindows` or layering an equivalent check
+upstream) — this module doesn't provide the hook.
+
 **Match-ended cleanup: `Close()` is public because the original subscribed
 directly to a host session's match-ended event**
 (`SessionManager.Instance.MatchEnded += CloseInput`, the fifth

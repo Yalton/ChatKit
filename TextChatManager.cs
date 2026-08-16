@@ -57,6 +57,11 @@ public partial class TextChatManager : CanvasLayer
         BuildUi();
     }
 
+    public override void _ExitTree()
+    {
+        if (Instance == this) Instance = null!;
+    }
+
     /// <summary>
     /// Wires this manager to its host. Until attached, the module stays inert
     /// but safe: the server-authoritative relay path (<see cref="RequestMessage"/>)
@@ -183,6 +188,12 @@ public partial class TextChatManager : CanvasLayer
         // referenced (same call RpcGuardKit and ConnQualityKit each made
         // porting this exact source file). RequireServer's own offline-peer
         // fix is folded into HasRealPeer() above.
+        //
+        // Minimal slice of RpcGuardKit.RpcRateLimiter, duplicated rather than
+        // referenced (the spec forbids inter-module dependencies). Deliberate
+        // omission: Forget(peerId) — this module has no disconnect hook, so
+        // _rateWindows entries accumulate one per peer for the process
+        // lifetime. See README porting caveats.
         if (!(HasRealPeer() && Multiplayer.IsServer()))
         {
             Log.Warn($"Rejected {nameof(RequestMessage)}: handler is not running on the server");
@@ -208,7 +219,9 @@ public partial class TextChatManager : CanvasLayer
     }
 
     /// <summary>Fixed-window per-(peer, action) rate check — the minimal slice of
-    /// RpcGuardKit's RpcRateLimiter this handler needs, duplicated rather than referenced.</summary>
+    /// RpcGuardKit's RpcRateLimiter this handler needs, duplicated rather than referenced.
+    /// Deliberately omits RpcRateLimiter.Forget(peerId): see the provenance comment
+    /// on RequestMessage above and the README porting caveats.</summary>
     private bool AllowMessage(long peerId, string action, int maximum, long windowMs)
     {
         if (maximum <= 0 || windowMs <= 0) return false;
