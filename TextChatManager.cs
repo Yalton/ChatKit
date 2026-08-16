@@ -118,7 +118,7 @@ public partial class TextChatManager : CanvasLayer
     {
         var text = _input.Text.Trim();
         _input.Clear();
-        CloseInput();
+        Close();
         if (text.Length == 0) return;
         Relay(text);
     }
@@ -148,11 +148,23 @@ public partial class TextChatManager : CanvasLayer
         else RpcId(1, nameof(RequestMessage), text);
     }
 
-    private void CloseInput()
+    /// <summary>
+    /// Closes the chat input box and lifts gameplay-input suppression. The original
+    /// subscribed this directly to a host session's match-ended event
+    /// (<c>SessionManager.Instance.MatchEnded += CloseInput</c>); that subscription is
+    /// cut — call <c>TextChatManager.Instance.Close()</c> yourself when a match ends
+    /// (same pattern ConnQualityKit uses for its own <c>Reset()</c>). Safe to call at
+    /// any time. The suppression-lift always runs, even headless / before the UI has
+    /// ever built, so a host that calls this on match end can rely on gameplay input
+    /// being un-suppressed regardless of whether the chat box was ever opened.
+    /// </summary>
+    public void Close()
     {
-        if (_input == null) return;
-        _input.Visible = false;
-        _input.ReleaseFocus();
+        if (_input != null)
+        {
+            _input.Visible = false;
+            _input.ReleaseFocus();
+        }
         _context?.SetGameplaySuppressed(false);
     }
 
@@ -199,6 +211,7 @@ public partial class TextChatManager : CanvasLayer
     /// RpcGuardKit's RpcRateLimiter this handler needs, duplicated rather than referenced.</summary>
     private bool AllowMessage(long peerId, string action, int maximum, long windowMs)
     {
+        if (maximum <= 0 || windowMs <= 0) return false;
         var now = (long)Time.GetTicksMsec();
         var key = (peerId, action);
         if (!_rateWindows.TryGetValue(key, out var window) || now - window.StartedMs >= windowMs)

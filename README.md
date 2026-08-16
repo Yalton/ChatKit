@@ -26,6 +26,9 @@ to the module's own singleton.
 3. Attach a context: `TextChatManager.Instance.AttachContext(yourContext)`.
    Without one attached, the module stays inert but safe rather than
    throwing — see "Inert without a context" below.
+4. Call `TextChatManager.Instance.Close()` when your session's match ends,
+   to close the chat box and lift gameplay-input suppression. See
+   "Match-ended cleanup" below.
 
 `TextChatManager._UnhandledInput` opens the chat box on a raw `Key.Enter`
 keypress — it does **not** read an InputMap action name, so no
@@ -46,6 +49,9 @@ TextChatManager.Instance.AttachContext(myContext);
 TextChatManager.Instance.SubmitText("hello");            // local UI or programmatic submit
 TextChatManager.Instance.MessageReceived += (peerId, name, text) => { /* ... */ };
 bool typing = TextChatManager.IsTyping;                   // true while the chat input has focus
+
+// Call when a match/session ends to close chat and lift gameplay-input suppression:
+TextChatManager.Instance.Close();
 ```
 
 ## `IChatContext`
@@ -80,6 +86,16 @@ values), and a call to `RpcSecurity.RequireState(...)` — `RpcSecurity` is
 "three singletons" the catalog's row half-credits are actually references to
 modules the library already ships, not raw host types. Neither became a
 dependency; both are handled below.
+
+**All five `SessionManager.Instance` call sites, accounted for:**
+
+| Source site | What it did | What replaced it |
+|---|---|---|
+| `TextChatManager.cs:53` (`_Ready`) | `SessionManager.Instance.MatchEnded += CloseInput;` | `TextChatManager.Close()` is now public; the host calls it itself on match end. See "Match-ended cleanup" below. |
+| `:131` (`RequestMessage`, via `RpcSecurity.RequireState`) | Gated the relay on session state | `IChatContext.ChatAllowed` |
+| `:144` (`AcceptMessage`) | `Players.ContainsKey(peerId)` | `IChatContext.IsKnownPeer(peerId)` |
+| `:147` (`AcceptMessage`) | `Players.DisplayName(peerId)` | `IChatContext.DisplayNameFor(peerId)` |
+| `:159` (`Append`) | `Players.TryGetValue(peerId, ...)`, feeding a mute lookup | Dropped — see "Muting was not ported" below |
 
 **`IChatContext`'s shape differs from a naive 1:1 port of the three
 singletons**, because two of `SessionManager`'s five call sites
@@ -133,6 +149,20 @@ respect it too, fork `Append` or add mute state as a host-side policy layered
 on top — this module doesn't provide a hook for it. Treat this as an
 explicit gap, not an oversight to assume is handled.
 
+**Match-ended cleanup: `Close()` is public because the original subscribed
+directly to a host session's match-ended event**
+(`SessionManager.Instance.MatchEnded += CloseInput`, the fifth
+`SessionManager.Instance` call site — see the table above). That subscription
+is cut; call `TextChatManager.Instance.Close()` yourself when a match ends
+(the same pattern `ConnQualityKit` uses for its own `Reset()`). Skipping this
+call is a real behavioural regression, not a cosmetic one: without it, a chat
+box a player opened before the match ended stays open and gameplay input
+stays suppressed indefinitely, with no way to recover short of forking the
+module. `Close()`'s suppression-lift (`_context?.SetGameplaySuppressed(false)`)
+always runs — even headless, even if the chat UI was never built — so a host
+that calls it on every match end can rely on gameplay input being
+un-suppressed regardless of whether chat was ever opened that match.
+
 **Inert without a context.** `TextChatManager.AttachContext` is optional; the
 module never throws for lacking one. Without a context: `RequestMessage`
 (the server-authoritative relay handler) rejects every incoming request
@@ -181,12 +211,18 @@ The demo's smoke harness covers this directly: with an `IChatContext`
 attached but still no real multiplayer peer, `SubmitText` neither throws nor
 silently drops the message — it's delivered locally via `MessageReceived`,
 proving the "no real peer" branch takes the safe local-accept path instead
-of pretending to relay.
+of pretending to relay. A second assertion covers `Close()`: with the
+context's suppression flag set to simulate an open chat box, calling
+`TextChatManager.Instance.Close()` and observing the flag flip back to
+`false` proves the match-ended cleanup path actually reaches the context,
+not just that it doesn't throw.
 
-**Not exercised by the demo:** `SetGameplaySuppressed` and the chat-open/close
-UI path, because `_UnhandledInput` is a no-op in headless builds (the
-`DisplayServer.GetName() == "headless"` early-out), and `RequestMessage`'s
-server-authority/rate-limit/known-sender guards, which need a real connected
-peer to receive an actual RPC call — the same honest gap `RpcGuardKit`'s own
-README discloses for its analogous checks. Verify these in a windowed,
-networked build of your own project.
+**Not exercised by the demo:** the chat-open/close *UI* path specifically
+(`_UnhandledInput`'s `Key.Enter` handling), because `_UnhandledInput` is a
+no-op in headless builds (the `DisplayServer.GetName() == "headless"`
+early-out) — `Close()`'s effect on the attached context *is* covered, as
+described above, just not by way of that UI path. Also not exercised:
+`RequestMessage`'s server-authority/rate-limit/known-sender guards, which
+need a real connected peer to receive an actual RPC call — the same honest
+gap `RpcGuardKit`'s own README discloses for its analogous checks. Verify
+these in a windowed, networked build of your own project.
