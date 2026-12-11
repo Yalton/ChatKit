@@ -53,6 +53,7 @@ public partial class TextChatManager : CanvasLayer
     public override void _Ready()
     {
         Instance = this;
+        GD.Print("[ChatKit] live");
         if (DisplayServer.GetName() == "headless")
         {
             ProcessMode = ProcessModeEnum.Disabled;

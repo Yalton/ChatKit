@@ -16,25 +16,51 @@ to the module's own singleton.
 
 ## Install
 
-The repository is private, so whoever installs it needs access to
-`repo.billbert.co`.
-
-As a submodule, if you want `git pull` to bring updates:
-
 ```bash
-git submodule add git@repo.billbert.co:yalt/ChatKit.git addons/ChatKit
+git submodule add git@repo.billbert.co:artifactory/ChatKit.git addons/ChatKit
 ```
 
-Or copy the folder into `res://addons/ChatKit/`. There is no build step and no
-dependencies, so a plain copy works exactly as well and is easier to edit in
-place — which the porting caveats below assume you may want to.
+Submodule only: do not copy or edit the kit's files. If you already committed the
+folder inline, `git rm -r --cached addons/ChatKit` first; `git submodule add`
+refuses a path that is already in the index.
 
-If you already committed the folder inline, `git rm -r --cached addons/ChatKit`
-first; `git submodule add` refuses a path that is already in the index.
+## Wiring
+
+Register the autoload in `project.godot`:
+
+```ini
+[autoload]
+TextChatManager="*res://addons/ChatKit/TextChatManager.cs"
+```
+
+Then attach a context that tells the chat who is in the session:
+
+```csharp
+using Godot;
+using ChatKit;
+
+public partial class Main : Node, IChatContext
+{
+    public bool ChatAllowed => true;
+    public bool IsKnownPeer(long peerId) => true;
+    public string DisplayNameFor(long peerId) => $"Player {peerId}";
+    public void SetGameplaySuppressed(bool suppressed) => SetProcessUnhandledInput(!suppressed);
+
+    public override void _Ready()
+    {
+        var chat = TextChatManager.Instance;   // the autoload printed "[ChatKit] live"
+        chat.AttachContext(this);
+        chat.MessageReceived += (peerId, name, text) => GD.Print($"{name}: {text}");
+    }
+}
+```
+
+Running the game prints `[ChatKit] live` once, from the autoload's `_Ready`.
+Call `TextChatManager.Instance.Close()` when a match ends.
 
 ## Setup
 
-1. Copy/clone this folder to `res://addons/ChatKit/`.
+1. Install the submodule (see Install).
 2. Register the autoload **script-first** (it's a single `CanvasLayer` with
    no scene) in `project.godot`:
    ```ini

@@ -1,0 +1,22 @@
+name: ChatKit
+ecosystem: godot-csharp
+version: 0.1.0
+summary: "Server-relayed multiplayer text chat with a small in-game HUD and rate limiting."
+replaces:
+  - "in-game text chat for a multiplayer session"
+  - "a chat box UI with a message log and input line"
+  - "relaying chat messages through the server with RPCs"
+  - "rate limiting and escaping player chat messages"
+  - "blocking gameplay input while the player is typing"
+install: "git submodule add git@repo.billbert.co:artifactory/ChatKit.git addons/ChatKit"
+setup:
+  - "project.godot [autoload]: TextChatManager=\"*res://addons/ChatKit/TextChatManager.cs\""
+entry:
+  - "TextChatManager.Instance"
+  - "TextChatManager.AttachContext"
+  - "TextChatManager.MessageReceived"
+  - "IChatContext"
+liveness: "[ChatKit] live"
+docs: README.md
+example: README.md#wiring
+test: "godot --headless --path ../ChatKit.demo -- --smoke"
